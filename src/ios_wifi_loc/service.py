@@ -30,6 +30,7 @@ from ios_wifi_loc.session import (
     clear_location,
     list_enabled_desired_targets,
     reconnect,
+    resolve_set_profile,
     refresh_devices,
     remember_device_metadata,
     resume_desired_targets,
@@ -631,12 +632,21 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("confirm") is not True:
             raise ServiceError("启动定位需要确认。服务不会在重启后自动重放坐标。")
         replace = True if body.get("replace") is None else bool(body.get("replace"))
+        raw_profile = body.get("profile")
+        state = self.console.store.load()
+        selected = state.get("selected") if isinstance(state.get("selected"), dict) else {}
+        if raw_profile in {None, ""}:
+            requested = None
+        elif raw_profile == "auto":
+            requested = "auto"
+        else:
+            requested = str(raw_profile)
         outcome = set_location(
             self.console.store,
             self.console.binary,
             latitude=str(body.get("latitude") or ""),
             longitude=str(body.get("longitude") or ""),
-            profile=str(body.get("profile") or "ios17"),
+            profile=resolve_set_profile(state, selected.get("udid"), requested),
             timeout=self.console.timeout,
             grace=self.console.grace,
             foreground=False,

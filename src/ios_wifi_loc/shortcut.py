@@ -5,6 +5,7 @@ from ios_wifi_loc.geo import pair_to_wgs84
 from ios_wifi_loc.identifiers import IdentifierError, validate_udid
 from ios_wifi_loc.session import (
     clear_location,
+    resolve_set_profile,
     select_device,
     set_location,
     status,
@@ -133,7 +134,14 @@ def shortcut_set(
 ) -> dict:
     coords = resolve_coordinates(params, follow=follow, fetcher=fetcher)
     target = pick_shortcut_device(store, params.get("udid") or params.get("device"))
-    profile = str(params.get("profile") or "ios17")
+    raw_profile = params.get("profile")
+    if raw_profile in {None, ""}:
+        requested = None
+    elif raw_profile == "auto":
+        requested = "auto"
+    else:
+        requested = str(raw_profile)
+    profile = resolve_set_profile(store.load(), target["udid"], requested)
     outcome = set_location(
         store,
         binary,
@@ -174,12 +182,16 @@ def shortcut_clear(
     timeout: float,
 ) -> dict:
     target = pick_shortcut_device(store, params.get("udid") or params.get("device"))
+    raw_profile = params.get("profile")
+    # Omitted profile must not force ios17. clear_location uses the session
+    # family, then a stored ProductVersion, and only then an explicit value.
+    profile = None if raw_profile in {None, "", "auto"} else str(raw_profile)
     outcome = clear_location(
         store,
         binary,
         timeout=timeout,
         allow_usb=False,
-        profile=str(params.get("profile") or "ios17"),
+        profile=profile,
     )
     name = target.get("name") or _names(store, target["udid"]).get("name") or target["udid"]
     if outcome.ok:

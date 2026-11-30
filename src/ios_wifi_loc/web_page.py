@@ -880,8 +880,12 @@ async function chooseDevice(item) {
 }
 function profileFor() {
   const selected = lastPayload.selected || {};
-  const version = selected.product_version || (lastPayload.devices || []).find((d) => d.udid === selected.udid)?.product_version;
-  if (version && parseInt(version, 10) < 17) return "pre17";
+  const device = (lastPayload.devices || []).find((d) => d && d.udid === selected.udid) || selected;
+  const version = deviceVersion(device) || deviceVersion(selected);
+  const major = versionMajor(version);
+  if (major != null) return major < 17 ? "pre17" : "ios17";
+  const known = deviceCommandProfile(device && device.udid ? device : selected);
+  if (known === "pre17" || known === "ios17") return known;
   return "ios17";
 }
 async function setLocation(immediate) {
