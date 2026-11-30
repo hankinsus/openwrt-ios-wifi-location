@@ -292,7 +292,7 @@ details summary:active { background:#e8e8ed; }
       <div class="row" style="margin-top:12px">
         <a class="btn btn-primary" id="download-windows-pair" href="/api/tools/windows-pair.bat">下载 Windows 一键配对工具 (.bat)</a>
       </div>
-      <p class="notice" style="text-align:left;margin:8px 0 0 0">双击运行即可自动检测/安装 Python、开启开发者模式、配对开启 Wi-Fi，并按当前网页地址自动上传 Lockdown 目录里的全部 <code>.plist</code> 文件。</p>
+      <p class="notice" style="text-align:left;margin:8px 0 0 0">双击运行即可自动检测/安装 Python、配对、按 UDID 开启 Wi-Fi，并自动上传 Lockdown 目录里的全部 <code>.plist</code>。iOS 16 及以上会询问是否开启开发者模式；iOS 15 没有开发者模式，会跳过。iOS 17 以下还会在这台 Windows 电脑上通过 USB 挂载开发者磁盘镜像，请保持解锁并且屏幕亮着。</p>
       <p class="notice" id="pair-auth-note" style="text-align:left;margin:8px 0 0 0">若服务开了口令，下载工具后请先设置环境变量 <code>IOS_WIFI_LOC_TOKEN</code> 为状态目录 <code>web.secret</code> 中的口令，再运行脚本。</p>
       <details class="pair-manual">
         <summary>展开手动配置与手动上传 (.plist)</summary>
@@ -300,7 +300,7 @@ details summary:active { background:#e8e8ed; }
           <div class="pair-step">
             <div class="pair-step-h">
               <span class="step-no">1</span>
-              <span>安装 Apple Devices / iTunes，手机暂时关闭密码。用 PowerShell 装工具并开启开发者模式：</span>
+              <span>安装 Apple Devices / iTunes，手机暂时关闭密码。用 PowerShell 装工具。iOS 16 及以上再开启开发者模式；iOS 15 没有这一项，不要执行下面的 amfi：</span>
               <button type="button" class="btn btn-sm btn-secondary copy-btn" data-copy-target="pair-cmd-1">复制</button>
             </div>
             <pre class="pair-cmds" id="pair-cmd-1">__PAIR_CMD_1__</pre>
@@ -308,7 +308,7 @@ details summary:active { background:#e8e8ed; }
           <div class="pair-step">
             <div class="pair-step-h">
               <span class="step-no">2</span>
-              <span>配对并开启 Wi-Fi 连接：</span>
+              <span>配对，并按 UDID 开启 Wi-Fi。iOS 17 以下保持 USB 连接、屏幕亮着，在这台电脑上挂载开发者磁盘镜像（不要加 --mobdev2）：</span>
               <button type="button" class="btn btn-sm btn-secondary copy-btn" data-copy-target="pair-cmd-2">复制</button>
             </div>
             <pre class="pair-cmds" id="pair-cmd-2">__PAIR_CMD_2__</pre>
