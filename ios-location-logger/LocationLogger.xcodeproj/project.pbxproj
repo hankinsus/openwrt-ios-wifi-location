@@ -1,0 +1,316 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000031 /* LocationLoggerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* LocationLoggerApp.swift */; };
+		A10000000000000000000032 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* ContentView.swift */; };
+		A10000000000000000000033 /* LocationSessionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000013 /* LocationSessionModel.swift */; };
+		A10000000000000000000034 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* ShareSheet.swift */; };
+		A10000000000000000000035 /* LogDate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* LogDate.swift */; };
+		A10000000000000000000036 /* LocationSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* LocationSample.swift */; };
+		A10000000000000000000037 /* FieldFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000018 /* FieldFormat.swift */; };
+		A10000000000000000000038 /* AuthorizationCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000019 /* AuthorizationCopy.swift */; };
+		A10000000000000000000039 /* SourceTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001A /* SourceTransition.swift */; };
+		A1000000000000000000003A /* SessionLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001B /* SessionLog.swift */; };
+		A1000000000000000000003B /* CLLocationAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001C /* CLLocationAdapter.swift */; };
+		A1000000000000000000003C /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021 /* CoreLocation.framework */; };
+		A1000000000000000000003D /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000022 /* SwiftUI.framework */; };
+		A1000000000000000000003E /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000023 /* UIKit.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000011 /* LocationLoggerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationLoggerApp.swift; sourceTree = "<group>"; };
+		A10000000000000000000012 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A10000000000000000000013 /* LocationSessionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationSessionModel.swift; sourceTree = "<group>"; };
+		A10000000000000000000014 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
+		A10000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A10000000000000000000016 /* LogDate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogDate.swift; sourceTree = "<group>"; };
+		A10000000000000000000017 /* LocationSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationSample.swift; sourceTree = "<group>"; };
+		A10000000000000000000018 /* FieldFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldFormat.swift; sourceTree = "<group>"; };
+		A10000000000000000000019 /* AuthorizationCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthorizationCopy.swift; sourceTree = "<group>"; };
+		A1000000000000000000001A /* SourceTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceTransition.swift; sourceTree = "<group>"; };
+		A1000000000000000000001B /* SessionLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLog.swift; sourceTree = "<group>"; };
+		A1000000000000000000001C /* CLLocationAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLLocationAdapter.swift; sourceTree = "<group>"; };
+		A1000000000000000000001D /* LocationLogger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LocationLogger.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000021 /* CoreLocation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreLocation.framework; path = System/Library/Frameworks/CoreLocation.framework; sourceTree = SDKROOT; };
+		A10000000000000000000022 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		A10000000000000000000023 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000000000000000000043 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000003C /* CoreLocation.framework in Frameworks */,
+				A1000000000000000000003D /* SwiftUI.framework in Frameworks */,
+				A1000000000000000000003E /* UIKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000003 /* App */,
+				A10000000000000000000004 /* Sources */,
+				A10000000000000000000007 /* Frameworks */,
+				A10000000000000000000006 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000003 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000011 /* LocationLoggerApp.swift */,
+				A10000000000000000000012 /* ContentView.swift */,
+				A10000000000000000000013 /* LocationSessionModel.swift */,
+				A10000000000000000000014 /* ShareSheet.swift */,
+				A10000000000000000000015 /* Info.plist */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000004 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000005 /* LocationLoggerCore */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000005 /* LocationLoggerCore */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000016 /* LogDate.swift */,
+				A10000000000000000000017 /* LocationSample.swift */,
+				A10000000000000000000018 /* FieldFormat.swift */,
+				A10000000000000000000019 /* AuthorizationCopy.swift */,
+				A1000000000000000000001A /* SourceTransition.swift */,
+				A1000000000000000000001B /* SessionLog.swift */,
+				A1000000000000000000001C /* CLLocationAdapter.swift */,
+			);
+			path = LocationLoggerCore;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000006 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000001D /* LocationLogger.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000007 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000021 /* CoreLocation.framework */,
+				A10000000000000000000022 /* SwiftUI.framework */,
+				A10000000000000000000023 /* UIKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000041 /* LocationLogger */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000056 /* Build configuration list for PBXNativeTarget "LocationLogger" */;
+			buildPhases = (
+				A10000000000000000000042 /* Sources */,
+				A10000000000000000000043 /* Frameworks */,
+				A10000000000000000000044 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LocationLogger;
+			productName = LocationLogger;
+			productReference = A1000000000000000000001D /* LocationLogger.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1430;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					A10000000000000000000041 = {
+						CreatedOnToolsVersion = 14.3;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = A10000000000000000000055 /* Build configuration list for PBXProject "LocationLogger" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = A10000000000000000000002;
+			productRefGroup = A10000000000000000000006 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000000000000000000041 /* LocationLogger */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000044 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000042 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000031 /* LocationLoggerApp.swift in Sources */,
+				A10000000000000000000032 /* ContentView.swift in Sources */,
+				A10000000000000000000033 /* LocationSessionModel.swift in Sources */,
+				A10000000000000000000034 /* ShareSheet.swift in Sources */,
+				A10000000000000000000035 /* LogDate.swift in Sources */,
+				A10000000000000000000036 /* LocationSample.swift in Sources */,
+				A10000000000000000000037 /* FieldFormat.swift in Sources */,
+				A10000000000000000000038 /* AuthorizationCopy.swift in Sources */,
+				A10000000000000000000039 /* SourceTransition.swift in Sources */,
+				A1000000000000000000003A /* SessionLog.swift in Sources */,
+				A1000000000000000000003B /* CLLocationAdapter.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000051 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A10000000000000000000052 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A10000000000000000000053 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = NO;
+				"CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]" = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.locationlogger.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A10000000000000000000054 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = NO;
+				"CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]" = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.locationlogger.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000000000000000000055 /* Build configuration list for PBXProject "LocationLogger" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000051 /* Debug */,
+				A10000000000000000000052 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000056 /* Build configuration list for PBXNativeTarget "LocationLogger" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000053 /* Debug */,
+				A10000000000000000000054 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A10000000000000000000001 /* Project object */;
+}
