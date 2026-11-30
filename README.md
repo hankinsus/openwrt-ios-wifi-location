@@ -110,6 +110,8 @@ v0.4.6 把顶部地图恢复为视口全宽（电脑端约 420px 高，平板和
 
 iPhone 本机精简版在 `ios-native/`，许可证是 AGPL-3.0，和这个 Python 控制台不是同一个程序。本机程序用免费 Apple ID 侧载，描述文件大约 7 天有效；付费开发者计划不是前提。这个 Python 控制台不在 R4S 上安装该 App，因此没有该 App 的 7 天签名。手机开发者模式是系统开关，不是会员。
 
+只读的定位记录在 `ios-location-logger/`。它只观察 Core Location，用来在自己的手机上看 `isSimulatedBySoftware` 等字段，不设置系统定位。给自己的 App 做轨迹仿真的设计在 `docs/轨迹仿真设计.md`，示例在 `ios-trajectory-sample/`。那段代码只注入你自己的进程，不走本控制台，也不改系统定位。
+
 手机协议仍由上游 [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) 执行。本工具不改路由、防火墙或 PassWall，不刷固件，也不使用 Apple ID。
 
 ## 安装时做了什么
