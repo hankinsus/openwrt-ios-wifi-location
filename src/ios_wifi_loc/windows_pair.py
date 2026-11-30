@@ -33,7 +33,8 @@ pymobiledevice3 amfi enable-developer-mode
 """
 
 WINDOWS_PAIR_STEP2_PS = """pymobiledevice3 lockdown pair
-pymobiledevice3 lockdown wifi-connections on
+pymobiledevice3 lockdown wifi-connections on --udid <UDID>
+pymobiledevice3 mounter auto-mount --udid <UDID> --version <主.次>
 """
 
 WINDOWS_PAIR_PS_BODY = r"""$ErrorActionPreference = 'Stop'
@@ -97,14 +98,71 @@ try {
     Say '配对失败。请确认已点信任，并再试一次。'
     exit 1
   }
-  Say '如需开启开发者模式，请在下一提示时确认（需要暂时关闭密码）。'
-  $ans = Read-Host '现在开启开发者模式？(Y/n)'
-  if ($ans -notin @('n', 'N')) {
-    & $py -m pymobiledevice3 amfi enable-developer-mode
-    Say '若提示失败，请关闭密码后重试，并在手机上完成「开发者模式」重启确认。'
+  Say '正在读取设备标识和 iOS 版本...'
+  $infoOut = & $py -m pymobiledevice3 lockdown info 2>&1 | Out-String
+  $udid = $null
+  $version = $null
+  if ($infoOut -match '"UniqueDeviceID"\s*:\s*"([^"]+)"') { $udid = $Matches[1] }
+  elseif ($infoOut -match '"UDID"\s*:\s*"([^"]+)"') { $udid = $Matches[1] }
+  if ($infoOut -match '"ProductVersion"\s*:\s*"(\d+\.\d+(?:\.\d+)?)"') { $version = $Matches[1] }
+  $iosMajor = $null
+  $versionHint = $null
+  if ($version -match '^(\d+)\.(\d+)') {
+    $iosMajor = [int]$Matches[1]
+    $versionHint = $Matches[1] + '.' + $Matches[2]
+  } elseif ($version -match '^(\d+)') {
+    $iosMajor = [int]$Matches[1]
   }
+  if (-not $udid) {
+    Say '没有从手机读到 UDID。请确认 USB 已连接、已点信任，然后重试。'
+    if ($infoOut) { Say $infoOut.Trim() }
+    exit 1
+  }
+  Say ('设备标识：' + $udid)
+  $knownVersion = $null -ne $iosMajor
+  if ($knownVersion) { Say ('iOS 版本：' + $version) } else { Say '没有读到 iOS 版本。将仍尝试开发者模式，且不自动挂载磁盘镜像。' }
+  # $null -lt 16 is true in PowerShell, so the version must be known before comparing.
+  $pre17 = $knownVersion -and ($iosMajor -lt 17)
+  $noDevMode = $knownVersion -and ($iosMajor -lt 16)
+
   Say '正在开启 Wi-Fi 连接...'
-  & $py -m pymobiledevice3 lockdown wifi-connections on
+  & $py -m pymobiledevice3 lockdown wifi-connections on --udid $udid
+  if ($LASTEXITCODE -ne 0) {
+    Say '开启 Wi-Fi 连接失败。请确认手机仍用 USB 连接并已解锁。'
+    exit 1
+  }
+
+  if ($noDevMode) {
+    Say '这台是 iOS 15 或更早，没有开发者模式，已跳过。'
+  } else {
+    Say '如需开启开发者模式，请在下一提示时确认（需要暂时关闭密码）。'
+    $ans = Read-Host '现在开启开发者模式？(Y/n)'
+    if ($ans -notin @('n', 'N')) {
+      & $py -m pymobiledevice3 amfi enable-developer-mode --udid $udid
+      Say '若提示失败，请关闭密码后重试，并在手机上完成「开发者模式」重启确认。'
+    }
+  }
+
+  $mountFailed = $false
+  if ($pre17) {
+    if (-not $noDevMode) {
+      Say '如果刚才开启开发者模式导致手机重启，请等它开机并解锁。'
+    }
+    Say '正在通过 USB 挂载开发者磁盘镜像。请保持手机解锁，屏幕亮着，不要锁屏。'
+    Read-Host 'Press Enter when the iPhone screen is on'
+    # USB is the default transport. Mounting over Wi-Fi from the router was unreliable.
+    if ($versionHint) {
+      & $py -m pymobiledevice3 mounter auto-mount --udid $udid --version $versionHint
+    } else {
+      & $py -m pymobiledevice3 mounter auto-mount --udid $udid
+    }
+    if ($LASTEXITCODE -ne 0) {
+      $mountFailed = $true
+      Say '挂载开发者磁盘镜像失败。请保持屏幕亮着，用 USB 再运行一次本工具。手机重启后也要重新挂载。'
+    } else {
+      Say '开发者磁盘镜像已挂载。'
+    }
+  }
 
   $dir = 'C:\ProgramData\Apple\Lockdown'
   if (-not (Test-Path $dir)) {
@@ -131,7 +189,14 @@ try {
   }
 
   Say ''
+  if ($mountFailed) {
+    Say '配对文件已上传，但开发者磁盘镜像没有挂上。定位前请再运行一次本工具。'
+    exit 1
+  }
   Say '配对完成。可以把手机从 USB 拔出，连同一局域网 Wi-Fi，在网页里选择设备并设置定位。'
+  if ($pre17) {
+    Say 'iOS 17 以下的镜像在手机重启后会卸掉，需要时再运行一次本工具即可重新挂载。'
+  }
   exit 0
 } catch {
   Say $_.Exception.Message

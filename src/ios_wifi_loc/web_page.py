@@ -292,7 +292,7 @@ details summary:active { background:#e8e8ed; }
       <div class="row" style="margin-top:12px">
         <a class="btn btn-primary" id="download-windows-pair" href="/api/tools/windows-pair.bat">下载 Windows 一键配对工具 (.bat)</a>
       </div>
-      <p class="notice" style="text-align:left;margin:8px 0 0 0">双击运行即可自动检测/安装 Python、开启开发者模式、配对开启 Wi-Fi，并按当前网页地址自动上传 Lockdown 目录里的全部 <code>.plist</code> 文件。</p>
+      <p class="notice" style="text-align:left;margin:8px 0 0 0">双击运行即可自动检测/安装 Python、配对、按 UDID 开启 Wi-Fi，并自动上传 Lockdown 目录里的全部 <code>.plist</code>。iOS 16 及以上会询问是否开启开发者模式；iOS 15 没有开发者模式，会跳过。iOS 17 以下还会在这台 Windows 电脑上通过 USB 挂载开发者磁盘镜像，请保持解锁并且屏幕亮着。</p>
       <p class="notice" id="pair-auth-note" style="text-align:left;margin:8px 0 0 0">若服务开了口令，下载工具后请先设置环境变量 <code>IOS_WIFI_LOC_TOKEN</code> 为状态目录 <code>web.secret</code> 中的口令，再运行脚本。</p>
       <details class="pair-manual">
         <summary>展开手动配置与手动上传 (.plist)</summary>
@@ -300,7 +300,7 @@ details summary:active { background:#e8e8ed; }
           <div class="pair-step">
             <div class="pair-step-h">
               <span class="step-no">1</span>
-              <span>安装 Apple Devices / iTunes，手机暂时关闭密码。用 PowerShell 装工具并开启开发者模式：</span>
+              <span>安装 Apple Devices / iTunes，手机暂时关闭密码。用 PowerShell 装工具。iOS 16 及以上再开启开发者模式；iOS 15 没有这一项，不要执行下面的 amfi：</span>
               <button type="button" class="btn btn-sm btn-secondary copy-btn" data-copy-target="pair-cmd-1">复制</button>
             </div>
             <pre class="pair-cmds" id="pair-cmd-1">__PAIR_CMD_1__</pre>
@@ -308,7 +308,7 @@ details summary:active { background:#e8e8ed; }
           <div class="pair-step">
             <div class="pair-step-h">
               <span class="step-no">2</span>
-              <span>配对并开启 Wi-Fi 连接：</span>
+              <span>配对，并按 UDID 开启 Wi-Fi。iOS 17 以下保持 USB 连接、屏幕亮着，在这台电脑上挂载开发者磁盘镜像（不要加 --mobdev2）：</span>
               <button type="button" class="btn btn-sm btn-secondary copy-btn" data-copy-target="pair-cmd-2">复制</button>
             </div>
             <pre class="pair-cmds" id="pair-cmd-2">__PAIR_CMD_2__</pre>
@@ -434,7 +434,46 @@ function deviceCardTitle(item) {
   const version = deviceVersion(item);
   return version ? (name + " · iOS " + version) : name;
 }
+function versionMajor(version) {
+  const major = parseInt(version, 10);
+  return isNaN(major) ? null : major;
+}
+function deviceCommandProfile(item) {
+  if (!item || !item.udid) return "";
+  if (item.profile === "pre17" || item.profile === "ios17") return item.profile;
+  const sessions = lastPayload.sessions || [];
+  let session = null;
+  for (let i = 0; i < sessions.length; i++) {
+    if (sessions[i] && sessions[i].udid === item.udid) { session = sessions[i]; break; }
+  }
+  if (!session && lastPayload.session && lastPayload.session.udid === item.udid) session = lastPayload.session;
+  if (session && (session.profile === "pre17" || session.profile === "ios17")) return session.profile;
+  const targets = lastPayload.desired_targets || [];
+  for (let i = 0; i < targets.length; i++) {
+    const target = targets[i];
+    if (!target || target.udid !== item.udid || target.enabled === false || target.cleared) continue;
+    if (target.profile === "pre17" || target.profile === "ios17") return target.profile;
+  }
+  return "";
+}
+function isPre17Device(item) {
+  const major = versionMajor(deviceVersion(item));
+  if (major != null) return major < 17;
+  return deviceCommandProfile(item) === "pre17";
+}
+function deviceDiscovered(item) {
+  return !!(item && String(item.host || "").trim());
+}
+function pre17LocationActive(item) {
+  if (!item || item.latitude == null || item.longitude == null) return false;
+  if (String(item.latitude).trim() === "" || String(item.longitude).trim() === "") return false;
+  if (item.desired === false) return false;
+  return true;
+}
 function deviceStatusText(item, tunneldReady) {
+  // iOS 16 and earlier keep a developer location without a tunnel, so the
+  // card reports discovery and whether that location is still active.
+  if (isPre17Device(item)) return pre17LocationActive(item) ? "已定位" : "";
   if (item.waiting_for_wifi && item.watchdog_active) return "等待 Wi-Fi / 隧道恢复后自动重连…";
   if (item.waiting_reconnect && item.watchdog_active) return "等待隧道恢复自动重连…";
   if ((item.holding || item.session_alive) && item.watchdog_active) {
@@ -531,19 +570,28 @@ function paintDeviceSelect(data) {
     fillMetaRow("device-info-udid", "UDID", current.udid || "");
     fillMetaRow("device-info-host", "IP", current.host || "");
     if (picked) {
-      const connected = !!(current.tunnel_connected || current.tunnel_ready);
-      picked.hidden = false;
-      picked.textContent = connected ? "已连接" : "未连接";
-      picked.className = "badge " + (connected ? "badge-connected" : "badge-disconnected");
+      if (isPre17Device(current)) {
+        const discovered = deviceDiscovered(current);
+        picked.hidden = false;
+        picked.textContent = discovered ? "已发现" : "未发现";
+        picked.className = "badge " + (discovered ? "badge-connected" : "badge-disconnected");
+      } else {
+        const connected = !!(current.tunnel_connected || current.tunnel_ready);
+        picked.hidden = false;
+        picked.textContent = connected ? "已连接" : "未连接";
+        picked.className = "badge " + (connected ? "badge-connected" : "badge-disconnected");
+      }
     }
     if (box) {
-      const badge = document.createElement("span");
-      const waiting = (current.waiting_reconnect || current.waiting_for_wifi) && current.watchdog_active;
-      const holding = current.holding || current.session_alive || current.desired;
-      badge.className = "badge " + (waiting ? "badge-wait" : (holding || current.tunnel_ready ? "badge-on" : (ready ? "badge-wait" : "badge-off")));
       const statusText = deviceStatusText(current, ready);
-      badge.textContent = statusText === "隧道就绪" ? "隧道已就绪" : statusText;
-      box.appendChild(badge);
+      if (statusText) {
+        const badge = document.createElement("span");
+        const waiting = (current.waiting_reconnect || current.waiting_for_wifi) && current.watchdog_active;
+        const holding = current.holding || current.session_alive || current.desired;
+        badge.className = "badge " + (isPre17Device(current) ? "badge-on" : (waiting ? "badge-wait" : (holding || current.tunnel_ready ? "badge-on" : (ready ? "badge-wait" : "badge-off"))));
+        badge.textContent = statusText === "隧道就绪" ? "隧道已就绪" : statusText;
+        box.appendChild(badge);
+      }
     }
   } else {
     if (info) info.hidden = !devices.length;
