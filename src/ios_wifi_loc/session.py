@@ -350,6 +350,137 @@ def _target_coords(item: dict) -> tuple[str | None, str | None]:
     return str(lat), str(lon)
 
 
+def _coords_equal(left: str | None, right: str | None) -> bool:
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    try:
+        from decimal import Decimal, InvalidOperation
+
+        return Decimal(left) == Decimal(right)
+    except (InvalidOperation, ValueError):
+        return False
+
+
+def recorded_location_profile(data: dict, udid: str | None) -> str | None:
+    """Command family last written onto this device's session, if any."""
+    if not udid:
+        return None
+    session = _session_for(data, udid)
+    if isinstance(session, dict) and session.get("profile") in {"pre17", "ios17"}:
+        return str(session["profile"])
+    return None
+
+
+def _enabled_desired_profile(data: dict, udid: str | None) -> str | None:
+    if not udid:
+        return None
+    item = desired_targets_map(data).get(udid)
+    if not isinstance(item, dict) or item.get("enabled") is False or item.get("cleared"):
+        return None
+    if item.get("profile") in {"pre17", "ios17"}:
+        return str(item["profile"])
+    return None
+
+
+def _known_product_version(data: dict, udid: str | None) -> str | None:
+    if not udid:
+        return None
+    names = data.get("device_names") if isinstance(data.get("device_names"), dict) else {}
+    cached = names.get(udid) if isinstance(names, dict) else None
+    selected = data.get("selected") if isinstance(data.get("selected"), dict) else {}
+    candidates: list[object] = []
+    if isinstance(cached, dict):
+        candidates.append(cached.get("product_version") or cached.get("ios_version"))
+    if selected.get("udid") == udid:
+        candidates.append(selected.get("product_version") or selected.get("ios_version"))
+    for item in data.get("discovery") or []:
+        if isinstance(item, dict) and item.get("udid") == udid:
+            candidates.append(item.get("product_version") or item.get("ios_version"))
+    session = _session_for(data, udid)
+    if isinstance(session, dict):
+        candidates.append(session.get("product_version") or session.get("ios_version"))
+    return preferred_product_version(*candidates)
+
+
+def profile_from_product_version(version: str | None) -> str | None:
+    if not version:
+        return None
+    try:
+        kind = classify_product_version(version)
+    except PlanError:
+        return None
+    if kind == "pre17":
+        return "pre17"
+    if kind in {"ios17", "ios17_needs_tunneld"}:
+        return "ios17"
+    return None
+
+
+def resolve_set_profile(data: dict, udid: str | None, requested: str | None) -> str:
+    """Choose a set command family.
+
+    An explicit ``pre17`` / ``ios17`` is kept. Otherwise reuse the family already
+    recorded for this device, then a stored ProductVersion. An unknown device
+    stays on ``ios17`` (the historical API default). ``auto`` still probes the
+    phone when nothing stored identifies the family.
+    """
+    if requested in {"pre17", "ios17"}:
+        return requested
+    recorded = recorded_location_profile(data, udid) or _enabled_desired_profile(data, udid)
+    if recorded:
+        return recorded
+    from_version = profile_from_product_version(_known_product_version(data, udid))
+    if from_version:
+        return from_version
+    if requested == "auto":
+        return "auto"
+    if requested not in {None, ""}:
+        return str(requested)
+    return "ios17"
+
+
+def resolve_clear_profile(data: dict, udid: str | None, requested: str | None) -> str | None:
+    """Choose a clear command family.
+
+    The family that set the location wins over a caller default. ``ios17`` sent
+    because a ProductVersion was missing must not clear a pre-iOS 17 session
+    with the DVT / tunnel command. Omitted or ``auto`` can still use a stored
+    ProductVersion. Returns None when nothing identifies a family.
+    """
+    if requested in {None, "", "auto"}:
+        requested = None
+    recorded = recorded_location_profile(data, udid) or _enabled_desired_profile(data, udid)
+    if recorded:
+        return recorded
+    if requested in {"pre17", "ios17"}:
+        return requested
+    from_version = profile_from_product_version(_known_product_version(data, udid))
+    if from_version:
+        return from_version
+    return None
+
+
+def pre17_location_held(item: dict, session: dict | None) -> bool:
+    """True when a pre-iOS 17 set has already returned and still matches the target.
+
+    That command exits immediately: there is no holder pid, and ``holding`` stays
+    false. The developer location remains on the phone until clear. Auto-restore
+    must not treat the missing pid as "not holding" and call set again on every
+    restore tick.
+    """
+    session = session or {}
+    profile = item.get("profile") or session.get("profile")
+    if profile != "pre17":
+        return False
+    if session.get("profile") not in {None, "", "pre17"}:
+        return False
+    lat, lon = _target_coords(item)
+    slat, slon = _target_coords(session)
+    return _coords_equal(lat, slat) and _coords_equal(lon, slon)
+
+
 def remember_desired_target(
     store: StateStore,
     *,
@@ -652,6 +783,8 @@ def resume_desired_targets(
             counts = holder_process_counts(udid=udid)
             if holding is not None:
                 is_holding = bool(holding(item, session))
+            elif pre17_location_held(item, session):
+                is_holding = True
             elif isinstance(pid, int) and pid > 1:
                 is_holding = holder_matches(pid)
             else:
@@ -727,6 +860,8 @@ def _target_is_holding(item: dict, session: dict | None, holding=None) -> bool:
     session = session or {}
     if holding is not None:
         return bool(holding(item, session))
+    if pre17_location_held(item, session):
+        return True
     pid = session.get("pid")
     return bool(isinstance(pid, int) and pid > 1 and holder_matches(pid))
 
@@ -1308,7 +1443,16 @@ def _clear_location(
     holder = stop_holder_for_udid(store, udid, timeout=timeout)
     data = store.load()
     session = _session_for(data, udid) if udid else (data.get("session") or None)
-    chosen = profile or (session or {}).get("profile")
+    # Prefer the family recorded when the location was set. A caller that
+    # defaulted to ios17 (missing ProductVersion, shortcut, or API) must not
+    # run the DVT clear against a pre-iOS 17 developer location.
+    stored = recorded_location_profile(data, udid) if udid else None
+    if stored in {"pre17", "ios17"}:
+        chosen = stored
+    elif profile in {"pre17", "ios17"}:
+        chosen = profile
+    else:
+        chosen = profile_from_product_version(_known_product_version(data, udid))
     if chosen not in {"pre17", "ios17"}:
         return _fail(
             "NEED_PROFILE",
@@ -1372,9 +1516,14 @@ def clear_location(
     # Forget desired_targets *before* stopping the holder, under the same
     # per-UDID lock that resume/set_location uses, so restore_desired_loop
     # cannot respawn a new _hold while clear is still running.
+    # Resolve the command family first: forget turns the desired record into
+    # a tombstone, and clear still has to use the family that set the location.
     with hold_spawn_lock(store, udid):
+        current = store.load()
+        requested = None if profile in {None, "", "auto"} else profile
+        resolved = resolve_clear_profile(current, udid, requested)
         forget_desired_target(store, udid)
-        outcome = _remember(store, _clear_location(store, binary, timeout=timeout, allow_usb=allow_usb, profile=profile))
+        outcome = _remember(store, _clear_location(store, binary, timeout=timeout, allow_usb=allow_usb, profile=resolved))
         forget_desired_target(store, udid)
         return outcome
 
