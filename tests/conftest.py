@@ -7,6 +7,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _reset_pre17_hold_state():
+    from ios_wifi_loc.session import reset_pre17_hold_state
+
+    reset_pre17_hold_state()
+    yield
+    reset_pre17_hold_state()
+
+
 @pytest.fixture
 def tunneld_stub():
     payload = {"tunnels": {}}
