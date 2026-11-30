@@ -32,6 +32,8 @@ from ios_wifi_loc.session import (
     reconnect,
     refresh_devices,
     remember_device_metadata,
+    pre17_presence_watch_needed,
+    probe_pre17_presence,
     resume_desired_targets,
     restore_desired_loop,
     reap_stray_holders,
@@ -827,6 +829,14 @@ def watch_connection(stop: threading.Event, console: Console, *, interval: float
             else:
                 remaining -= 1
                 delay = min(8, 2 ** (3 - remaining))
+        elif pre17_presence_watch_needed(console.store):
+            # iOS 17+ holders watch the tunnel themselves. pre17 has no holder
+            # process, so this loop notices the phone leaving mobdev2 and lets
+            # the restore thread send set once when it comes back.
+            try:
+                probe_pre17_presence(console.store, console.binary, timeout=min(console.timeout, 4))
+            except Exception:
+                pass
         if stop.wait(delay):
             return
 

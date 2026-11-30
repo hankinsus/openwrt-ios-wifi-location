@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ios_wifi_loc.coords import CoordError, parse_pair
-from ios_wifi_loc.discovery import command_failed, discover
+from ios_wifi_loc.discovery import command_failed, discover, parse_device_records
 from ios_wifi_loc.identifiers import IdentifierError, validate_name, validate_udid
 from ios_wifi_loc.runner import (
     holder_matches,
@@ -27,6 +27,7 @@ from ios_wifi_loc.tunneld import query_tunneld, tunnel_ready_for
 from ios_wifi_loc.upstream import (
     PlanError,
     Target,
+    bonjour_presence_argv,
     classify_product_version,
     extract_product_version,
     location_argv,
@@ -413,6 +414,7 @@ def forget_desired_target(store: StateStore, udid: str | None) -> None:
         return
     with store.transaction() as data:
         _forget_desired_in_data(data, udid)
+    clear_pre17_applied(udid)
 
 
 def backfill_desired_targets(data: dict) -> dict:
@@ -464,6 +466,187 @@ def list_enabled_desired_targets(data: dict) -> list[dict]:
 
 def auto_restore_enabled() -> bool:
     return os.environ.get("IOS_WIFI_LOC_NO_AUTORESTORE", "").strip().lower() not in {"1", "true", "yes"}
+
+
+# A successful ``developer simulate-location set`` on iOS 16 and earlier is one
+# packet on com.apple.dt.simulatelocation (opcode 0). Upstream documents that
+# the override stays until ``clear``. Re-running the whole CLI set on a short
+# timer opens a fresh service connection and the phone briefly shows the real
+# fix again, which is the pre17 flicker.
+#
+# These maps are process-local on purpose. A restarted service starts empty
+# and therefore restores once. They are not written to state.json: a persisted
+# "holding" flag would look already applied after restart and skip that restore.
+_PRE17_LOCK = threading.Lock()
+_PRE17_APPLIED: dict[str, tuple[str, str]] = {}
+_PRE17_ABSENT: set[str] = set()
+_PRE17_MISSES: dict[str, int] = {}
+_WIFI_PRESENCE_PROBES = {"bonjour_mobdev2"}
+
+
+def pre17_absence_strikes() -> int:
+    raw = os.environ.get("IOS_WIFI_LOC_PRE17_ABSENCE_STRIKES", "2")
+    try:
+        return max(1, min(8, int(raw)))
+    except ValueError:
+        return 2
+
+
+def reset_pre17_hold_state() -> None:
+    """Drop this process's pre17 hold memory. A new service starts this way."""
+    with _PRE17_LOCK:
+        _PRE17_APPLIED.clear()
+        _PRE17_ABSENT.clear()
+        _PRE17_MISSES.clear()
+
+
+def note_pre17_applied(udid: str, lat: str, lon: str) -> None:
+    with _PRE17_LOCK:
+        _PRE17_APPLIED[str(udid)] = (str(lat), str(lon))
+        _PRE17_ABSENT.discard(str(udid))
+        _PRE17_MISSES.pop(str(udid), None)
+
+
+def clear_pre17_applied(udid: str | None) -> None:
+    if not udid:
+        return
+    with _PRE17_LOCK:
+        _PRE17_APPLIED.pop(str(udid), None)
+        _PRE17_ABSENT.discard(str(udid))
+        _PRE17_MISSES.pop(str(udid), None)
+
+
+def pre17_set_is_holding(item: dict, session: dict | None) -> bool:
+    """True only after this process's set of the same coordinates, while still seen."""
+    session = session or {}
+    profile = str(session.get("profile") or item.get("profile") or "")
+    if profile != "pre17":
+        return False
+    lat, lon = _target_coords(item)
+    if not lat or not lon:
+        return False
+    udid = str(item.get("udid") or "")
+    with _PRE17_LOCK:
+        if udid in _PRE17_ABSENT:
+            return False
+        return _PRE17_APPLIED.get(udid) == (lat, lon)
+
+
+def pre17_waiting_for_wifi(udid: str | None) -> bool:
+    if not udid:
+        return False
+    with _PRE17_LOCK:
+        return str(udid) in _PRE17_ABSENT
+
+
+def pre17_presence_watch_needed(store: StateStore | None = None) -> bool:
+    with _PRE17_LOCK:
+        interesting = set(_PRE17_APPLIED) | set(_PRE17_ABSENT)
+    if not interesting or store is None:
+        return bool(interesting)
+    data = store.load()
+    for item in list_enabled_desired_targets(data):
+        if item.get("udid") not in interesting or item.get("profile") != "pre17":
+            continue
+        if item.get("transport") in {None, "mobdev2", "remotepairing"}:
+            return True
+    return False
+
+
+def observe_pre17_wifi(report: dict, *, watched: set[str] | None = None) -> None:
+    """Count a Wi-Fi sample. A failed or timed-out browse does not change hold state.
+
+    ``watched`` limits which UDIDs a miss can drop. USB ``usbmux`` targets are
+    left alone: an empty mobdev2 browse must not look like those phones left.
+    """
+    probes = report.get("probes")
+    if not isinstance(probes, list):
+        return
+    successful = []
+    for probe in probes:
+        if not isinstance(probe, dict) or probe.get("name") not in _WIFI_PRESENCE_PROBES:
+            continue
+        if probe.get("timed_out") or probe.get("error") or probe.get("parse_error"):
+            continue
+        if probe.get("returncode") != 0:
+            continue
+        successful.append(probe)
+    if not successful:
+        return
+    seen: set[str] = set()
+    for probe in successful:
+        for device in probe.get("devices") or []:
+            if isinstance(device, dict) and device.get("udid"):
+                seen.add(str(device["udid"]))
+    strikes = pre17_absence_strikes()
+    with _PRE17_LOCK:
+        candidates = set(_PRE17_APPLIED) | set(_PRE17_ABSENT)
+        if watched is not None:
+            candidates &= {str(item) for item in watched}
+        for udid in candidates:
+            if udid in seen:
+                _PRE17_MISSES.pop(udid, None)
+                _PRE17_ABSENT.discard(udid)
+                continue
+            if udid not in _PRE17_APPLIED:
+                continue
+            misses = _PRE17_MISSES.get(udid, 0) + 1
+            if misses >= strikes:
+                _PRE17_APPLIED.pop(udid, None)
+                _PRE17_ABSENT.add(udid)
+                _PRE17_MISSES.pop(udid, None)
+            else:
+                _PRE17_MISSES[udid] = misses
+
+
+def probe_pre17_presence(store: StateStore, binary: str, *, timeout: float) -> None:
+    """Browse mobdev2 once so a phone that left Wi-Fi can be restored when it returns.
+
+    Does not call ``simulate-location``. A browse that times out or fails to
+    parse is ignored, so a flaky probe cannot by itself schedule another set.
+    """
+    if not pre17_presence_watch_needed(store):
+        return
+    data = store.load()
+    watched = {
+        str(item["udid"])
+        for item in list_enabled_desired_targets(data)
+        if item.get("profile") == "pre17" and item.get("transport") in {None, "mobdev2", "remotepairing"}
+    }
+    if not watched:
+        return
+    bounded = max(1.0, min(float(timeout), 4.0))
+    try:
+        argv = bonjour_presence_argv(binary, bounded)
+    except PlanError:
+        return
+    result = run(argv, timeout=bounded + 1.5)
+    if not result.ok:
+        return
+    try:
+        devices = parse_device_records(
+            result.stdout,
+            source="bonjour_mobdev2",
+            connection="wifi",
+            transport="mobdev2",
+        )
+    except ValueError:
+        return
+    observe_pre17_wifi(
+        {
+            "probes": [
+                {
+                    "name": "bonjour_mobdev2",
+                    "returncode": 0,
+                    "timed_out": False,
+                    "error": None,
+                    "parse_error": None,
+                    "devices": devices,
+                }
+            ]
+        },
+        watched=watched,
+    )
 
 
 _RESUME_LOCK = threading.Lock()
@@ -652,6 +835,9 @@ def resume_desired_targets(
             counts = holder_process_counts(udid=udid)
             if holding is not None:
                 is_holding = bool(holding(item, session))
+            elif pre17_set_is_holding(item, session):
+                # Sticky pre17 set from this process. No _hold pid exists.
+                is_holding = True
             elif isinstance(pid, int) and pid > 1:
                 is_holding = holder_matches(pid)
             else:
@@ -668,6 +854,11 @@ def resume_desired_targets(
                 data = store.load()
                 if not desired_target_active(data, udid):
                     results.append({"udid": udid, "action": "skipped", "ok": True, "code": "NOT_DESIRED", "lat": item["lat"], "lon": item["lon"]})
+                    continue
+                if holding is None and pre17_waiting_for_wifi(udid):
+                    # Phone left Wi-Fi. Wait until a live browse sees it, then
+                    # set once. Do not keep opening simulate-location meanwhile.
+                    results.append({"udid": udid, "action": "waiting_for_wifi", "ok": True, "lat": item["lat"], "lon": item["lon"]})
                     continue
                 if apply is not None:
                     outcome = apply(item)
@@ -727,6 +918,8 @@ def _target_is_holding(item: dict, session: dict | None, holding=None) -> bool:
     session = session or {}
     if holding is not None:
         return bool(holding(item, session))
+    if pre17_set_is_holding(item, session):
+        return True
     pid = session.get("pid")
     return bool(isinstance(pid, int) and pid > 1 and holder_matches(pid))
 
@@ -1082,6 +1275,10 @@ def _apply_location_locked(
             return _fail("TIMEOUT", 5, "上游 set 超时。不能确认定位已被设置。", stderr=result.stderr)
         if not result.ok:
             return _fail("UPSTREAM_FAILED", 4, f"上游 set 失败，退出码 {result.returncode}。定位未被确认。", stderr=result.stderr)
+        # The CLI set exits. The override stays on the phone until clear, so
+        # this process must not spawn a holder or repeat set on the restore
+        # interval. holding=True here is the saved record; resume still requires
+        # note_pre17_applied (cleared on process start and after a Wi-Fi loss).
         record = {
             "pid": None,
             "profile": "pre17",
@@ -1090,15 +1287,17 @@ def _apply_location_locked(
             "longitude": lon,
             "argv": argv[1:],
             "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "holding": False,
+            "holding": True,
+            "watchdog_active": False,
         }
         _put_session(data, target.udid, record)
         store.save(data)
+        note_pre17_applied(target.udid, lat, lon)
         return Outcome(
             True,
             "SET_RETURNED",
             0,
-            "上游 set 已返回 0。按上游说明，iOS 17 以下的设置会保持到 clear。这里没有手机可以证明坐标已经生效。",
+            "上游 set 已返回 0。按上游说明，iOS 17 以下的设置会保持到 clear，本次服务不会按短间隔重复下发。服务重启，或手机离开 Wi-Fi 再出现，才会再设置一次。这里没有手机可以证明坐标已经生效。",
             {"profile": "pre17", "latitude": lat, "longitude": lon, "udid": target.udid},
         )
     from ios_wifi_loc.watchdog import clear_stop, hold_command_argv

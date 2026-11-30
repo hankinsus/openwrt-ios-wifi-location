@@ -7,10 +7,10 @@ from ios_wifi_loc.windows_pair import PS_MARKER, extract_embedded_ps_body, rende
 
 
 def test_version_is_0521():
-    assert __version__ == "0.5.21"
+    assert __version__ == "0.5.22"
     html = render_page("csrf", no_auth=True, platform="")
     assert "<title>WiFi 虚拟定位</title>" in html
-    assert "WiFi 虚拟定位 · v0.5.21" in html
+    assert "WiFi 虚拟定位 · v0.5.22" in html
     assert "v0.5.20" not in html
 
 

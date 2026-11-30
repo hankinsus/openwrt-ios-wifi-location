@@ -159,6 +159,22 @@ def bonjour_argv(binary: str) -> list[str]:
     return argv
 
 
+def bonjour_presence_argv(binary: str, timeout_seconds: float) -> list[str]:
+    """Bounded ``bonjour mobdev2`` browse for a pre17 phone leaving or returning.
+
+    The command exits on its own after ``--timeout`` and prints a JSON list.
+    This is only a presence probe. It does not send ``simulate-location``.
+    """
+    if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)):
+        raise PlanError("bonjour 超时无效")
+    seconds = int(timeout_seconds)
+    if seconds < 1 or seconds > 5:
+        raise PlanError("bonjour 存在探测超时必须在 1 到 5 秒")
+    argv = [executable(binary), "bonjour", "mobdev2", "--timeout", str(seconds)]
+    _reject_banned(argv[1:])
+    return argv
+
+
 def remote_browse_argv(binary: str, timeout_seconds: int) -> list[str]:
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int):
         raise PlanError("browse 超时无效")
