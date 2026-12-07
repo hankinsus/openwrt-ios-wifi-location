@@ -58,6 +58,13 @@ def _udid_from_name(filename: str) -> str | None:
         return None
 
 
+def udid_from_plist_filename(filename: str) -> str | None:
+    """UDID encoded in a device pairing filename, or None for other plists."""
+    if filename == SYSTEM_CONFIGURATION:
+        return None
+    return _udid_from_name(filename)
+
+
 def list_pairing(state_dir: Path, *, runtime_dir: Path | None = None) -> dict:
     persist = lockdown_dir(state_dir)
     persist.mkdir(parents=True, mode=0o700, exist_ok=True)

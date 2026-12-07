@@ -26,7 +26,8 @@ def test_web_page_device_dropdown_pairing_guide_and_button_feedback():
     assert "设置中..." in html
     assert "恢复中..." in html
     assert "检测中..." in html
-    assert "添加设备检测" in html
+    assert "扫描设备" in html
+    assert "添加设备检测" not in html
     assert "重新扫描" not in html
     assert "✅ 已下发定位" in html
     assert "✅ 已恢复真实定位" in html

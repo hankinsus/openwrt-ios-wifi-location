@@ -33,8 +33,9 @@ def test_transport_row_and_pills_removed_manual_defaults_to_mobdev2():
     assert 'id="transport"' in html
     assert 'id="transport" value="mobdev2"' in html
     assert "<select" not in html
-    # Manual "选择此设备" still posts transport, defaulting to mobdev2.
+    # Manual add still posts transport, defaulting to mobdev2.
     assert 'id="choose"' in html
-    assert "transport: ($(\"transport\") && $(\"transport\").value) || \"mobdev2\"" in html
+    assert '($("transport") && $("transport").value) || "mobdev2"' in html
     assert "$(\"udid\").value" in html
     assert "$(\"host\").value" in html
+    assert "/api/devices" in html
