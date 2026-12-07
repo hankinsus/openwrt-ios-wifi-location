@@ -11,7 +11,7 @@ from pathlib import Path
 
 from ios_wifi_loc.coords import CoordError, parse_pair
 from ios_wifi_loc.discovery import command_failed, discover
-from ios_wifi_loc.identifiers import IdentifierError, validate_name, validate_udid
+from ios_wifi_loc.identifiers import IdentifierError, validate_host, validate_name, validate_udid
 from ios_wifi_loc.runner import (
     holder_matches,
     holder_process_counts,
@@ -60,11 +60,25 @@ def _selected_target(data: dict, *, usbmux_address: str | None = None) -> Target
     )
 
 
+_TRANSIENT_SOURCES = {"pairing", "selected", "session", "desired", "manual"}
+
+
+def _stamp_new_device(item: dict) -> dict:
+    row = dict(item)
+    source = str(row.get("source") or "")
+    if source == "pairing" and not row.get("added_by"):
+        row["added_by"] = "pairing"
+    elif source and source not in _TRANSIENT_SOURCES and not row.get("added_by"):
+        row["added_by"] = "scan"
+    return row
+
+
 def merge_known_devices(existing: list | None, incoming: list | None) -> tuple[list[dict], list[str]]:
     """Keep previously known devices and update/add any that were just seen.
 
     Incoming live fields (host, transport, connection, tunnel_ready) overwrite
     stale ones; a generic later name will not erase a saved friendly name.
+    Selection and session backfill must not replace a device's origin.
     """
     merged: dict[str, dict] = {}
     order: list[str] = []
@@ -81,7 +95,7 @@ def merge_known_devices(existing: list | None, incoming: list | None) -> tuple[l
             continue
         udid = str(item["udid"])
         if udid not in merged:
-            merged[udid] = dict(item)
+            merged[udid] = _stamp_new_device(item)
             order.append(udid)
             added.append(udid)
             continue
@@ -91,6 +105,36 @@ def merge_known_devices(existing: list | None, incoming: list | None) -> tuple[l
         fill_only = str(item.get("source") or "") == "pairing"
         for key, value in item.items():
             if value in (None, ""):
+                continue
+            if key == "source":
+                incoming_source = str(value)
+                if current.get("source") and (fill_only or incoming_source in {"selected", "session", "desired"}):
+                    continue
+                current["source"] = incoming_source
+                if incoming_source not in _TRANSIENT_SOURCES and str(current.get("added_by") or "") != "manual":
+                    current["added_by"] = "scan"
+                continue
+            if key == "added_by":
+                incoming_by = str(value)
+                current_by = str(current.get("added_by") or "")
+                current_source = str(current.get("source") or "")
+                if incoming_by == "manual":
+                    current["added_by"] = "manual"
+                    continue
+                if current_by == "manual":
+                    continue
+                if incoming_by == "pairing" and current_source not in {"", "pairing", "selected", "session", "desired"}:
+                    if not current_by:
+                        current["added_by"] = "scan"
+                    continue
+                if incoming_by == "pairing" and not current_by and current_source in {"", "pairing", "selected", "session", "desired"}:
+                    current["added_by"] = "pairing"
+                    continue
+                if current_by in {"scan", "manual"} and incoming_by == "pairing":
+                    continue
+                if fill_only and current_by:
+                    continue
+                current["added_by"] = incoming_by
                 continue
             if fill_only and current.get(key) not in (None, ""):
                 continue
@@ -156,6 +200,7 @@ def backfill_known_devices(data: dict, *, pairing: list | None = None) -> bool:
                 "name": item.get("device_name") or item.get("name"),
                 "product_version": item.get("product_version"),
                 "source": "pairing",
+                "added_by": "pairing",
             }
         )
     if not extras:
@@ -167,11 +212,176 @@ def backfill_known_devices(data: dict, *, pairing: list | None = None) -> bool:
     return True
 
 
+def paired_udids(pairing_files: list | None) -> set[str]:
+    found: set[str] = set()
+    for item in pairing_files or []:
+        if not isinstance(item, dict) or item.get("system_configuration"):
+            continue
+        udid = item.get("udid")
+        if udid:
+            found.add(str(udid))
+    return found
+
+
+def _detach_device_state(data: dict, udid: str) -> None:
+    """Drop selection, session, and auto-restore state for one UDID."""
+    udid = str(udid)
+    # Migrate a legacy session while selection is still intact, then drop this UDID.
+    sessions = _sessions_map(data)
+    sessions.pop(udid, None)
+    data["sessions"] = sessions
+    selected = data.get("selected")
+    if isinstance(selected, dict) and str(selected.get("udid") or "") == udid:
+        data["selected"] = None
+    legacy = data.get("session")
+    if isinstance(legacy, dict) and str(legacy.get("udid") or "") == udid:
+        data["session"] = None
+    _sync_legacy_session(data)
+    if data.get("selected") is None:
+        data["session"] = None
+    targets = desired_targets_map(data)
+    targets[udid] = {
+        "udid": udid,
+        "enabled": False,
+        "cleared": True,
+        "lat": None,
+        "lon": None,
+        "latitude": None,
+        "longitude": None,
+    }
+    data["desired_targets"] = targets
+    names = data.get("device_names")
+    if isinstance(names, dict):
+        names.pop(udid, None)
+        data["device_names"] = names
+
+
+def _drop_device_record(data: dict, udid: str) -> None:
+    udid = str(udid)
+    data["discovery"] = [
+        item
+        for item in (data.get("discovery") or [])
+        if not (isinstance(item, dict) and str(item.get("udid") or "") == udid)
+    ]
+    _detach_device_state(data, udid)
+
+
+def _device_state_present(data: dict, udid: str) -> bool:
+    udid = str(udid)
+    for item in data.get("discovery") or []:
+        if isinstance(item, dict) and str(item.get("udid") or "") == udid:
+            return True
+    selected = data.get("selected")
+    if isinstance(selected, dict) and str(selected.get("udid") or "") == udid:
+        return True
+    if udid in _sessions_map(data):
+        return True
+    target = desired_targets_map(data).get(udid)
+    if isinstance(target, dict) and target.get("enabled") is not False and not target.get("cleared"):
+        return True
+    return False
+
+
+def reconcile_pairing_devices(data: dict, pairing_files: list | None) -> bool:
+    """Remove devices that were introduced by pairing files which are now gone.
+
+    Records only marked ``added_by: pairing`` are pruned. A ``source: pairing``
+    placeholder with no pairing origin (for example a saved device that has no
+    current IP) is left in place, as are scanned and manually added devices.
+    """
+    paired = paired_udids(pairing_files)
+    removed: list[str] = []
+    kept: list[dict] = []
+    for item in data.get("discovery") or []:
+        if not isinstance(item, dict) or not item.get("udid"):
+            continue
+        udid = str(item["udid"])
+        if str(item.get("added_by") or "") == "pairing" and udid not in paired:
+            removed.append(udid)
+            continue
+        kept.append(item)
+    if not removed:
+        return False
+    data["discovery"] = kept
+    for udid in removed:
+        _detach_device_state(data, udid)
+    return True
+
+
+def note_pairing_file_removed(store: StateStore, udid: str) -> bool:
+    """Forget the device whose pairing plist was just deleted."""
+    try:
+        checked = validate_udid(udid)
+    except IdentifierError:
+        return False
+    with store.transaction() as data:
+        present = _device_state_present(data, checked)
+        _drop_device_record(data, checked)
+    if present:
+        stop_holder_for_udid(store, checked, timeout=2)
+    return present
+
+
+def add_managed_device(
+    store: StateStore,
+    *,
+    udid: str,
+    transport: str | None,
+    host: str | None,
+    name: str | None = None,
+) -> Outcome:
+    try:
+        checked = validate_udid(udid)
+        display = validate_name(name) if name else None
+        checked_host = validate_host(host) if host else None
+    except IdentifierError as exc:
+        return _fail("VALIDATION", 2, str(exc))
+    chosen = transport or "mobdev2"
+    if chosen not in {"usbmux", "mobdev2", "remotepairing"}:
+        return _fail("VALIDATION", 2, "传输类型无效")
+    item = {
+        "udid": checked,
+        "transport": chosen,
+        "host": checked_host,
+        "name": display,
+        "connection": "wifi",
+        "source": "manual",
+        "added_by": "manual",
+    }
+    with store.transaction() as data:
+        remember_known_device(data, item)
+        remember_device_metadata(data, item)
+    return Outcome(True, "ADDED", 0, "已添加设备", {"udid": checked, "host": checked_host, "transport": chosen})
+
+
+def delete_managed_device(store: StateStore, udid: str) -> Outcome:
+    try:
+        checked = validate_udid(udid)
+    except IdentifierError as exc:
+        return _fail("VALIDATION", 2, str(exc))
+    with store.transaction() as data:
+        existed = _device_state_present(data, checked)
+        _drop_device_record(data, checked)
+    if existed:
+        stop_holder_for_udid(store, checked, timeout=2)
+    if not existed:
+        return Outcome(False, "ABSENT", 2, "没有这个设备", {"udid": checked, "existed": False})
+    return Outcome(True, "DELETED", 0, "已删除设备", {"udid": checked, "existed": True})
+
+
 def refresh_devices(store: StateStore, binary: str, *, timeout: float) -> Outcome:
     report = discover(binary, timeout=timeout)
     data = store.load()
     previous = [item for item in (data.get("discovery") or []) if isinstance(item, dict) and item.get("udid")]
-    merged, added = merge_known_devices(previous, report["devices"])
+    live_devices = []
+    for item in report["devices"]:
+        if not isinstance(item, dict):
+            continue
+        row = dict(item)
+        if str(row.get("added_by") or "") != "manual":
+            row["added_by"] = "scan"
+        live_devices.append(row)
+    merged, added = merge_known_devices(previous, live_devices)
     data["discovery"] = merged
     remember_device_metadata(data, merged, data.get("selected"))
     store.save(data)

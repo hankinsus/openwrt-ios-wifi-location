@@ -210,7 +210,7 @@ details summary:active { background:#e8e8ed; }
     <div class="card" style="margin-bottom:0">
       <div class="fav-header">
         <h3 style="margin-bottom:0">选择设备</h3>
-        <button class="btn btn-sm btn-secondary" id="discover" type="button">添加设备检测</button>
+        <button class="btn btn-sm btn-secondary" id="discover" type="button">扫描设备</button>
       </div>
       <div class="menu-select device-select" id="device-select">
         <button type="button" class="menu-select-toggle" id="device-select-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="选择设备">请选择一台 iPhone</button>
@@ -233,7 +233,7 @@ details summary:active { background:#e8e8ed; }
         <input type="hidden" id="transport" value="mobdev2">
         <label>标识 <input id="udid" class="field" type="text" autocomplete="off"></label>
         <label>主机（可选，支持 IPv6 如 fe80::1%br-lan） <input id="host" class="field" type="text" autocomplete="off"></label>
-        <div class="row"><button class="btn btn-primary" id="choose" type="button">选择此设备</button></div>
+        <div class="row"><button class="btn btn-primary" id="choose" type="button">添加设备</button></div>
       </details>
     </div>
   </div>
@@ -368,6 +368,7 @@ let map = null, marker = null, currentLayer = null, tiles = null, layerName = "s
 let lastPayload = {};
 let pendingFiles = [];
 let selectedFavoriteId = null;
+let manualDirty = false;
 
 function toast(msg, ms, kind) {
   const t = $("toast");
@@ -536,9 +537,9 @@ function paintDeviceSelect(data) {
     const empty = document.createElement("div");
     empty.className = "menu-option";
     empty.setAttribute("role", "option");
-    empty.textContent = "未发现设备，请先导入配对文件或点击「添加设备检测」";
+    empty.textContent = "未发现设备，请先导入配对文件或点击「扫描设备」";
     list.appendChild(empty);
-    setDeviceMenuLabel("未发现设备，请点击「添加设备检测」");
+    setDeviceMenuLabel("未发现设备，请点击「扫描设备」");
   } else {
     devices.forEach((item) => {
       const opt = document.createElement("button");
@@ -751,12 +752,40 @@ function switchLayer(name) {
   setPos(lat, lon);
 }
 
+function manualAction() {
+  const udid = (($("udid") && $("udid").value) || "").trim();
+  const selected = (lastPayload.selected && lastPayload.selected.udid) || "";
+  const known = (lastPayload.devices || []).some((item) => item && item.udid === udid);
+  if (!udid) return {action: "add", label: "添加设备"};
+  if (udid === selected) return {action: "delete", label: "删除设备"};
+  if (known) return {action: "delete", label: "删除此设备"};
+  return {action: "add", label: "添加设备"};
+}
+function refreshChooseButton() {
+  const btn = $("choose");
+  if (!btn || btn.classList.contains("busy")) return;
+  const spec = manualAction();
+  btn.textContent = spec.label;
+  btn.dataset.action = spec.action;
+  btn.classList.remove("btn-primary", "btn-danger");
+  btn.classList.add(spec.action === "delete" ? "btn-danger" : "btn-primary");
+}
+function syncManualFields(data) {
+  const udid = $("udid");
+  const host = $("host");
+  const selected = (data && data.selected) || {};
+  const active = document.activeElement;
+  if (!manualDirty && udid && host && active !== udid && active !== host) {
+    udid.value = selected.udid || "";
+    host.value = selected.host || "";
+  }
+  refreshChooseButton();
+}
 function paint(data) {
   lastPayload = data || {};
   const ready = !!(data && data.tunneld && data.tunneld.reachable);
   paintDeviceSelect(data);
-  if (data.selected && data.selected.udid) $("udid").value = data.selected.udid;
-  if (data.selected && data.selected.host) $("host").value = data.selected.host;
+  syncManualFields(data);
   const list = $("favs");
   list.replaceChildren();
   const favs = data.favorites || [];
@@ -871,6 +900,7 @@ async function scan() {
   } catch (error) { $("action-error").textContent = error.message; toast(error.message, 3500, "bad"); }
 }
 async function chooseDevice(item) {
+  manualDirty = false;
   $("action-error").textContent = "";
   const transport = item.transport || (item.connection === "usb" ? "usbmux" : "mobdev2");
   try {
@@ -1049,10 +1079,35 @@ function copyText(text) {
   return Promise.resolve(fallback() ? succeed() : fail());
 }
 $("discover").onclick = scan;
+["udid", "host"].forEach((id) => {
+  const field = $(id);
+  if (!field) return;
+  field.addEventListener("input", () => {
+    manualDirty = true;
+    refreshChooseButton();
+  });
+});
 $("choose").onclick = async () => {
+  const spec = manualAction();
+  const udid = ($("udid").value || "").trim();
+  const host = ($("host").value || "").trim();
+  const transport = ($("transport") && $("transport").value) || "mobdev2";
+  if (!udid) { toast("请填写标识"); return; }
+  $("action-error").textContent = "";
   try {
-    paint(await api("/api/select", {method:"POST", body: JSON.stringify({udid:$("udid").value, transport: ($("transport") && $("transport").value) || "mobdev2", host:$("host").value})}));
-    toast("已记录选择");
+    if (spec.action === "delete") {
+      manualDirty = false;
+      paint(await api("/api/devices/delete", {method:"POST", body: JSON.stringify({udid: udid, transport: transport, host: host})}));
+      toast("已删除设备");
+    } else {
+      const data = await api("/api/devices", {method:"POST", body: JSON.stringify({udid: udid, transport: transport, host: host})});
+      manualDirty = true;
+      paint(data);
+      $("udid").value = udid;
+      $("host").value = host;
+      refreshChooseButton();
+      toast("已添加设备");
+    }
   } catch (error) { $("action-error").textContent = error.message; toast(error.message); }
 };
 $("start").onclick = () => setLocation(false);

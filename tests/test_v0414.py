@@ -24,7 +24,8 @@ def test_version_is_0414():
 
 def test_web_page_custom_dropdowns_separate_meta_and_no_auto_scan():
     html = render_page("csrf", no_auth=True)
-    assert "添加设备检测" in html
+    assert "扫描设备" in html
+    assert "添加设备检测" not in html
     assert "检测中..." in html
     assert "重新扫描" not in html
     assert "扫描中..." not in html

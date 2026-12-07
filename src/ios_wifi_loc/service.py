@@ -23,13 +23,20 @@ from ios_wifi_loc.pairing import (
     delete_plist,
     import_plist,
     list_pairing,
+    lockdown_dir,
+    udid_from_plist_filename,
 )
 from ios_wifi_loc.session import (
+    Outcome,
+    add_managed_device,
     apply_device_metadata,
     backfill_known_devices,
     clear_location,
+    delete_managed_device,
     list_enabled_desired_targets,
+    note_pairing_file_removed,
     reconnect,
+    reconcile_pairing_devices,
     refresh_devices,
     remember_device_metadata,
     resume_desired_targets,
@@ -292,15 +299,21 @@ class Console:
         append_log(self.log_path, text, secret=self.secret)
 
     def payload(self, extra: dict | None = None) -> dict:
+        runtime = runtime_lockdown_dir()
+        state = self.store.load()
+        pairing_raw = list_pairing(self.store.directory, runtime_dir=runtime)
+        if reconcile_pairing_devices(state, pairing_raw.get("files")):
+            self.store.save(state)
         current = status(self.store)
         data = dict(current.details)
         data["summary"] = current.summary
         state = self.store.load()
-        pairing_report = enrich_pairing(list_pairing(self.store.directory, runtime_dir=runtime_lockdown_dir()), state)
+        pairing_report = enrich_pairing(pairing_raw, state)
         if backfill_known_devices(state, pairing=pairing_report.get("files")):
             remember_device_metadata(state, state.get("discovery"), state.get("selected"))
             self.store.save(state)
             state = self.store.load()
+            pairing_report = enrich_pairing(pairing_raw, state)
         names = state.get("device_names") or {}
         selected = data.get("selected") if isinstance(data.get("selected"), dict) else {}
         devices = _devices_with_sessions(
@@ -545,6 +558,19 @@ class Handler(BaseHTTPRequestHandler):
                     ),
                 )
                 return
+            if path == "/api/devices":
+                outcome = add_managed_device(
+                    self.console.store,
+                    udid=str(body.get("udid") or ""),
+                    transport=body.get("transport") or None,
+                    host=body.get("host") or None,
+                    name=(str(body["name"]) if body.get("name") else None),
+                )
+                self._json(200 if outcome.ok else 400, self.console.payload({"summary": outcome.summary}))
+                return
+            if path == "/api/devices/delete":
+                self._delete_managed_device(body)
+                return
             if path == "/api/select":
                 outcome = select_device(
                     self.console.store,
@@ -784,6 +810,10 @@ class Handler(BaseHTTPRequestHandler):
             {"Content-Disposition": 'attachment; filename="ios-wifi-loc-windows-pair.bat"'},
         )
 
+    def _delete_managed_device(self, body: dict) -> None:
+        outcome = remove_managed_device(self.console.store, str(body.get("udid") or ""))
+        self._json(200 if outcome.ok else 400, self.console.payload({"summary": outcome.summary}))
+
     def do_DELETE(self) -> None:  # noqa: N802
         if not self._post_guarded():
             self._json(403, {"summary": "请求来源没有通过校验"})
@@ -798,11 +828,40 @@ class Handler(BaseHTTPRequestHandler):
             return
         name = unquote(path[len(prefix):])
         try:
-            report = delete_plist(self.console.store.directory, name, runtime_dir=runtime_lockdown_dir())
+            report = remove_pairing_file(self.console.store, name)
         except PairingError as exc:
             self._json(400, {"summary": str(exc)})
             return
         self._json(200, self.console.payload({"summary": f"已删除 {report['deleted']}"}))
+
+
+def remove_pairing_file(store: StateStore, filename: str) -> dict:
+    """Delete one pairing plist and drop the device it introduced."""
+    report = delete_plist(store.directory, filename, runtime_dir=runtime_lockdown_dir())
+    udid = udid_from_plist_filename(report["deleted"])
+    if udid:
+        note_pairing_file_removed(store, udid)
+    return report
+
+
+def remove_managed_device(store: StateStore, udid: str):
+    """Remove a device from the managed list and delete its pairing plist."""
+    outcome = delete_managed_device(store, udid)
+    if outcome.code == "VALIDATION":
+        return outcome
+    checked = str((outcome.details or {}).get("udid") or "")
+    file_removed = False
+    if checked:
+        filename = f"{checked}.plist"
+        runtime = runtime_lockdown_dir()
+        persist = lockdown_dir(store.directory) / filename
+        runtime_file = (runtime / filename) if runtime is not None else None
+        if persist.is_file() or (runtime_file is not None and runtime_file.is_file()):
+            delete_plist(store.directory, filename, runtime_dir=runtime)
+            file_removed = True
+    if outcome.ok or file_removed:
+        return Outcome(True, "DELETED", 0, "已删除设备", {"udid": checked, "existed": True})
+    return outcome
 
 
 def watch_connection(stop: threading.Event, console: Console, *, interval: float = 10) -> None:

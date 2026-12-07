@@ -25,7 +25,11 @@ def test_single_blue_device_card_and_manual_fallback_only():
     assert 'id="transport"' in html
     assert 'id="udid"' in html
     assert 'id="host"' in html
-    assert "选择此设备" in html
+    assert "选择此设备" not in html
+    assert 'id="choose"' in html
+    assert "添加设备" in html
+    assert "删除设备" in html
+    assert "删除此设备" in html
     # Device list under advanced is gone; the selected card lives under the dropdown.
     assert html.index('id="device-select"') < html.index('id="device-info"') < html.index("高级 / 手动添加")
     assert "className = \"device-card\"" not in html
